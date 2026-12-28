@@ -2322,6 +2322,7 @@ html[lang="en"] .context-instruction::before{content:'Next step: '}
 .advanced-auto-reset[hidden]{display:none!important}
 .advanced-auto-reset:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .skill-race-source{color:var(--accent);font-size:.85em}
+.human-variant-field[hidden]{display:none!important}
 </style>
 <style id="inspirationFieldStyles">
 .sheet .inspiration-row{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(116px,150px);gap:4px 12px;align-items:center;width:100%;min-width:0;min-height:72px;box-sizing:border-box;margin:0;padding:12px 14px;border:1px solid var(--accent);border-left-width:4px;border-radius:8px;background:var(--bg);color:var(--text);opacity:1;text-align:left;touch-action:manipulation}
@@ -2632,6 +2633,14 @@ html[lang="en"] .context-instruction::before{content:'Next step: '}
 		    <option>Tiefling</option>
 
 		</select>
+                <label id="humanVariantField" class="human-variant-field" hidden>
+                    Emberi változat
+                    <select id="humanVariant">
+                        <option value="standard">Standard Human – nincs faji skill-jártasság</option>
+                        <option value="variant">Variant Human – 1 választott skill-jártasság</option>
+                    </select>
+                    <small>A Variant Human egy választott készségben kap jártasságot; a standard Human nem.</small>
+                </label>
             </div>
 
 	<div class="card">
@@ -11225,6 +11234,9 @@ function characterSkillChoiceSources(){
     const {klass,level,subclass}=classFeatureContext(),sources=[];
     const classChoice=classSkillChoices2014[klass];
     if(classChoice)sources.push({label:klass,count:classChoice.count,skills:new Set(classChoice.skills)});
+    if(document.getElementById('characterRace')?.value==='Human'&&document.getElementById('humanVariant')?.value==='variant'){
+        sources.push({label:'Variant Human',count:1,skills:new Set(allCharacterSkills)});
+    }
     if(document.getElementById('characterRace')?.value==='Half-Elf')sources.push({label:'Half-Elf',count:2,skills:new Set(allCharacterSkills)});
     if(klass==='Bard'&&level>=3&&subclass.includes('lore'))sources.push({label:'College of Lore',count:3,skills:new Set(allCharacterSkills)});
     if(klass==='Cleric'&&level>=1&&subclass.includes('nature'))sources.push({label:'Acolyte of Nature',count:1,skills:new Set(['Animal Handling','Nature','Survival'])});
@@ -11248,6 +11260,8 @@ function clearManualSkill(skill,index){
     localStorage.setItem(`skill_${index}`,'false');localStorage.setItem(`skill_manual_${index}`,'false');
 }
 function applySkillSelectionRules(){
+    const humanVariantField=document.getElementById('humanVariantField');
+    if(humanVariantField)humanVariantField.hidden=document.getElementById('characterRace')?.value!=='Human';
     const rows=[...document.querySelectorAll('.skill-row')],fixed=characterFixedSkillProficiencies(),sources=characterSkillChoiceSources();
     if(!sources.length&&!fixed.size&&!document.getElementById('characterClass')?.value){
         rows.forEach(row=>{row.dataset.skillSelectable='false';row.classList.add('skill-unavailable');row.setAttribute('aria-disabled','true');row.tabIndex=-1;});
@@ -11369,7 +11383,7 @@ function setupAdvancedBaseData(){
         field.addEventListener('input',remember,true);
         field.addEventListener('change',remember,true);
     });
-    ['characterClass','characterSubclass','characterRace','characterLevel'].forEach(id=>{
+    ['characterClass','characterSubclass','characterRace','characterLevel','humanVariant'].forEach(id=>{
         const field=document.getElementById(id);
         ['input','change'].forEach(type=>field?.addEventListener(type,()=>{updateSkills();saveCharacter();}));
     });
@@ -14876,6 +14890,7 @@ Object.assign(uiTranslationsEn,{
 });
 Object.assign(uiTranslationsEn,{'Skillpróba dobása':'Roll a Skill Check','🎲 Skillpróba':'🎲 Skill Check','Skill kiválasztása':'Choose a Skill','Válassz skillt.':'Choose a skill.','aktuális bónusza':'current bonus','kritikus hiba':'critical failure','d20: 1 · Kritikus hiba · A bónusz nem adódik hozzá.':'d20: 1 · Critical Failure · The bonus is not added.'});
 Object.assign(uiTranslationsEn,{'✦ Használat':'✦ Use','◈ Megismerés – leírás és hatás':'◈ Learn – description and effect','✦ Azonnali használat':'✦ Use Now','Szerkesztési adatok':'Editing Details','Felhasználás módja':'Casting Method'});
+Object.assign(uiTranslationsEn,{'Emberi változat':'Human Variant','Standard Human – nincs faji skill-jártasság':'Standard Human — no racial skill proficiency','Variant Human – 1 választott skill-jártasság':'Variant Human — 1 skill proficiency of your choice','A Variant Human egy választott készségben kap jártasságot; a standard Human nem.':'A Variant Human gains proficiency in one skill of your choice; the standard Human does not.'});
 const uiOriginalText=new WeakMap(),uiRenderedText=new WeakMap(),uiOriginalAttrs=new WeakMap(),uiRenderedAttrs=new WeakMap();let activeUiLanguage='hu';
 function translateUiValue(value){const match=String(value).match(/^(\s*)([\s\S]*?)(\s*)$/),lead=match?.[1]||'',body=match?.[2]||'',tail=match?.[3]||'';if(uiTranslationsEn[body])return lead+uiTranslationsEn[body]+tail;let translated=body;Object.entries(uiTranslationPhrasesEn).sort((a,b)=>b[0].length-a[0].length).forEach(([hu,en])=>{translated=translated.split(hu).join(en);});return lead+translated+tail;}
 function translateUiTextNode(node,refresh=false){if(!node?.parentElement||node.parentElement.closest('script,style,svg,[contenteditable="true"],[data-i18n-ignore]'))return;const current=node.nodeValue||'',rendered=uiRenderedText.get(node);if(refresh||!uiOriginalText.has(node)||rendered!==current)uiOriginalText.set(node,current);const original=uiOriginalText.get(node)||'',next=activeUiLanguage==='en'?translateUiValue(original):original;uiRenderedText.set(node,next);if(current!==next)node.nodeValue=next;}

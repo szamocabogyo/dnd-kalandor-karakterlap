@@ -1385,9 +1385,8 @@ input:focus, textarea:focus, select:focus {
 .combat-mode-dialog{width:min(460px,calc(100vw - 32px));max-width:100%;max-height:calc(100vh - 32px);overflow:auto;box-sizing:border-box;padding:24px;background:var(--card);color:var(--text);border:2px solid var(--accent);box-shadow:0 18px 70px rgba(0,0,0,.65);text-align:center}
 .combat-mode-dialog h2{margin:0 0 18px;color:var(--accent);font-family:Georgia,"Times New Roman",serif;letter-spacing:.05em}
 .combat-mode-dialog label{display:block;margin:12px 0 6px;color:var(--accent);font-weight:bold;text-align:left}
-.combat-mode-dialog label.combat-rage-option{display:flex;align-items:center;gap:9px;padding:9px 10px;border:1px solid var(--border);background:var(--bg);line-height:1.35}
-.combat-mode-dialog label.combat-rage-option[hidden]{display:none!important}
-.combat-mode-dialog label.combat-rage-option input{flex:0 0 18px;width:18px;min-height:18px;margin:0}
+.combat-mode-dialog .combat-rage-option{padding:9px 10px;border:1px solid var(--border);background:var(--bg);line-height:1.35}
+.combat-mode-dialog .combat-rage-option[hidden]{display:none!important}
 .combat-class-options{margin:10px 0;padding:8px 10px;border:1px solid var(--border);background:var(--bg);text-align:left}
 .combat-mode-dialog .combat-class-options label{display:flex;align-items:flex-start;gap:8px;margin:7px 0;font-size:.82rem;line-height:1.35}
 .combat-mode-dialog .combat-class-options input[type="checkbox"]{flex:0 0 18px;width:18px;min-height:18px;margin:1px 0 0}
@@ -2322,6 +2321,7 @@ html[lang="en"] .context-instruction::before{content:'Next step: '}
 .advanced-auto-reset[hidden]{display:none!important}
 .advanced-auto-reset:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .skill-race-source{color:var(--accent);font-size:.85em}
+.human-variant-field[hidden]{display:none!important}
 </style>
 <style id="inspirationFieldStyles">
 .sheet .inspiration-row{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(116px,150px);gap:4px 12px;align-items:center;width:100%;min-width:0;min-height:72px;box-sizing:border-box;margin:0;padding:12px 14px;border:1px solid var(--accent);border-left-width:4px;border-radius:8px;background:var(--bg);color:var(--text);opacity:1;text-align:left;touch-action:manipulation}
@@ -2632,6 +2632,14 @@ html[lang="en"] .context-instruction::before{content:'Next step: '}
 		    <option>Tiefling</option>
 
 		</select>
+                <label id="humanVariantField" class="human-variant-field" hidden>
+                    Emberi változat
+                    <select id="humanVariant">
+                        <option value="standard">Standard Human – nincs faji skill-jártasság</option>
+                        <option value="variant">Variant Human – 1 választott skill-jártasság</option>
+                    </select>
+                    <small>A Variant Human egy választott készségben kap jártasságot; a standard Human nem.</small>
+                </label>
             </div>
 
 	<div class="card">
@@ -3329,7 +3337,7 @@ html[lang="en"] .context-instruction::before{content:'Next step: '}
     <div id="combatAttackChoice" hidden><label for="combatAttackSelect">Támadás kiválasztása</label><select id="combatAttackSelect"></select><p id="combatWildShapeAttackNote" class="combat-wild-shape-attack-note" hidden></p></div>
     <div id="combatRollInputs">
     <div id="combatRulesRollConditionsSlot"></div>
-    <label id="combatRageDamageOption" class="combat-rage-option" hidden><input id="combatRageDamageEligible" type="checkbox"> Erő-alapú közelharci fegyvertámadás (haragbónusz)</label>
+    <p id="combatRageDamageOption" class="combat-rage-option" hidden></p>
     <div id="combatClassOptions" class="combat-class-options" hidden></div>
     <div id="combatSpellChoice" hidden><label for="combatSpellSelect">Varázslat kiválasztása</label><select id="combatSpellSelect"></select><label for="combatSpellCastMode">Felhasználás módja</label><select id="combatSpellCastMode"></select><small id="combatSpellCastModeHint" class="combat-class-note"></small><aside id="combatSpellDescription" class="combat-spell-description" hidden><strong>Hatás röviden</strong><p id="combatSpellDescriptionText"></p></aside></div>
     <label id="combatManualRollLabel" for="combatManualRoll">Kézi dobott érték <span id="combatManualRollUnit">(d20: 1–20, üresen automatikus)</span></label>
@@ -6339,6 +6347,7 @@ function combatRulesSpell(row){
 function combatRulesIntent(kind,category,choice,preview=false){
     // Choosing the event is sufficient; its situational conditions are reminders.
     const intent={kind,category,choice,preview,triggerConfirmed:true,otherTurn:category==='reaction'&&(combatGuideState.panel==='reaction'||Boolean(document.getElementById('combatRulesOtherTurn')?.checked)),requirementsConfirmed:true};
+    if(kind==='attack')intent.rageActivation=Boolean(document.getElementById('combatActivateRage')?.checked);
     if(kind==='spell'){
         const key=choice?.startsWith('spell:')?choice.slice(6):combatSpellSelect.value;
         intent.spell=combatRulesSpell([...document.querySelectorAll('#spellEntries .spell-entry-row')].find(row=>row.dataset.spellEntryKey===key));
@@ -6443,6 +6452,18 @@ function combatRulesPlan(intent){
         plan.cost.resources.sorceryPoints=(plan.cost.resources.sorceryPoints||0)+cost;
         plan.state.resources.sorceryPoints=(plan.state.resources.sorceryPoints||0)-cost;
     }
+    if(plan.ok&&intent.rageActivation){
+        if(context.klass!=='Barbarian'||context.level<1||context.raging)return {ok:false,error:'A Harag ehhez a támadáshoz most nem aktiválható.'};
+        if(intent.category!=='action'||intent.otherTurn)return {ok:false,error:'A Harag saját körben bónuszakcióként aktiválható.'};
+        if(plan.state.bonusLeft<1)return {ok:false,error:'Ebben a körben már felhasználtad a bónuszakciót.'};
+        const rageAvailable=context.resources?.rageUses;
+        if(!(rageAvailable===Infinity||(Number.isFinite(rageAvailable)&&rageAvailable>=1)))return {ok:false,error:'Nincs elérhető Harag-használat.'};
+        plan.state.bonusLeft-=1;
+        plan.cost.bonus=(plan.cost.bonus||0)+1;
+        plan.cost.resources.rageUses=(plan.cost.resources.rageUses||0)+1;
+        if(rageAvailable!==Infinity)plan.state.resources.rageUses=Math.max(0,rageAvailable-1);
+        plan.state.flags.rageStarted=true;
+    }
     if(plan.ok){plan.state.characterKey=characterKey;if(context.klass==='Ranger')plan.state.rangerRulesYear=2024;}
     if(plan.ok&&intent.kind==='attack'){
         if(!rangerPetChoice(intent.choice))plan.state.flags.lastWeapon=intent.weaponKey;
@@ -6458,13 +6479,20 @@ function combatRulesCommit(plan,intent){
     if(!previous||previous.revision+1!==plan.state.revision)return false;
     for(const [key,amount] of Object.entries(plan.cost?.resources||{})){
         if(key.startsWith('spellSlot')){if((parseSpellSlotValue(document.getElementById('spellSlots'+key.slice(9)))?.current||0)<amount)return false;}
+        else if(key==='rageUses'&&classFeatureContext().level>=20){continue;}
         else{const field=document.getElementById('classFeature_'+key);if(field&&Number(field.value)<amount)return false;}
     }
     for(const [key,amount] of Object.entries(plan.cost?.resources||{})){
         if(key.startsWith('spellSlot')){
             const level=Number(key.slice(9)),field=document.getElementById('spellSlots'+level),slot=parseSpellSlotValue(field);
             field.value=(slot.current-amount)+' / '+(slot.maximum??characterSpellSlotMaximums()[level-1]);
+        }else if(key==='rageUses'&&classFeatureContext().level>=20){
+            continue;
         }else{const field=document.getElementById('classFeature_'+key);if(field)field.value=String(Math.max(0,Number(field.value)-amount));}
+    }
+    if(intent.rageActivation){
+        const active=document.getElementById('classFeature_rageActive');
+        if(active)active.checked=true;
     }
     rangerClearCamouflage(intent);
     const activeStateByChoice={'spores-symbiotic':'supplement_symbioticEntityActive','stars-starry-form':'supplement_starryFormActive','samurai-spirit':'supplement_fightingSpiritActive','rune-giants-might':'supplement_giantsMightActive','genie-flight':'supplement_elementalGiftActive','bladesong':'supplement_bladesongActive'};
@@ -9961,13 +9989,26 @@ function barbarianRageDamageBonus(){
     return level>=16?4:level>=9?3:2;
 }
 
+function barbarianRageDamageBonusForAttack(attack){
+    if(!attack||combatAttackFlow.eventType!=='attack'||!document.getElementById('classFeature_rageActive')?.checked)return 0;
+    if(activeCombatWildShape()||String(combatAttackFlow.attackKey||combatAttackSelect.value).startsWith('companion:'))return 0;
+    const name=wildShapeAttackToken(attack.name);
+    if(/\b(?:ranged|tavolsagi|bow|crossbow|sling|blowgun|dart|net|musket|pistol|firearm|javelin|fuvocso|parittya|szamszerij|hajitodarda|halo|musketa|pisztoly|thrown|throwing|dobott|eldobott)\b/.test(name))return 0;
+    const context=classFeatureContext(),attackBonus=Number.parseInt(String(attack.bonus||'').replace(/[−–]/g,'-'),10),damage=parseDamageExpression(attack.damage);
+    if(context.klass!=='Barbarian'||!Number.isFinite(attackBonus)||!damage)return 0;
+    if(/\b(?:battleaxe|club|flail|glaive|greataxe|greatclub|greatsword|halberd|handaxe|lance|longsword|maul|mace|morningstar|pike|quarterstaff|sickle|war pick|warhammer|alabard|buzogany|harci bot|harci csakany|harci fejsze|harci kalapacs|hosszukard|ketkezes fejsze|ketkezes kard|kezi fejsze|nehez poroly|reggelcsillag)\b/.test(name))return barbarianRageDamageBonus();
+    const strengthModifier=abilityModifier(Number(document.getElementById('STR')?.value)||10);
+    const dexterityModifier=abilityModifier(Number(document.getElementById('DEX')?.value)||10);
+    if(strengthModifier===dexterityModifier)return 0;
+    return attackBonus===strengthModifier+context.proficiency&&damage.modifier===strengthModifier?barbarianRageDamageBonus():0;
+}
+
 function updateCombatRageOption(){
     const option=document.getElementById('combatRageDamageOption');
-    const checkbox=document.getElementById('combatRageDamageEligible');
-    if(!option||!checkbox)return;
-    const raging=document.getElementById('characterClass')?.value==='Barbarian'&&Boolean(document.getElementById('classFeature_rageActive')?.checked);
-    option.hidden=!(raging&&getCombatRollType()==='damage');
-    if(!raging)checkbox.checked=false;
+    if(!option)return;
+    const bonus=getCombatRollType()==='damage'?barbarianRageDamageBonusForAttack(readCombatDamageSource()):0;
+    option.hidden=!bonus;
+    option.textContent=bonus?`Harag sebzésbónusza: +${bonus} (automatikusan hozzáadva)`:'';
 }
 
 function setupRollInspirationControls(){
@@ -10170,6 +10211,15 @@ function updateCombatClassOptions(preserveSelection=true){
         panel.hidden=!options.length;buildCombatBonusDiceInputs(preserveSelection);return;
     }
     if(klass==='Fighter'&&getCombatRollType()==='attack'&&[document.getElementById('classFeature_fightingStyle')?.value,document.getElementById('classFeature_additionalFightingStyle')?.value].includes('Archery'))options.push('<label><input id="combatFighterStyle" type="checkbox"> Archery Fighting Style (+2 támadás; távolsági fegyvernél)</label>');
+    if(klass==='Barbarian'&&level>=1&&getCombatRollType()==='attack'){
+        const rageActive=Boolean(document.getElementById('classFeature_rageActive')?.checked);
+        const rageUses=level>=20?Infinity:Number(document.getElementById('classFeature_rageUses')?.value)||0;
+        const bonusAvailable=(combatRulesRead()?.bonusLeft||0)>0;
+        const ownAction=combatGuideState.category==='action'&&!combatGuideState.intent?.otherTurn;
+        if(!rageActive&&ownAction&&(rageUses===Infinity||rageUses>0)){
+            options.push(`<label><input id="combatActivateRage" type="checkbox" ${bonusAvailable?'':'disabled'}> Harag (Rage) – bónuszakció; ${rageUses===Infinity?'korlátlan':rageUses+' elérhető használat'}${bonusAvailable?'':' (a bónuszakció már felhasználva)'}</label>`);
+        }
+    }
     if(klass==='Barbarian'&&level>=2&&getCombatRollType()==='attack')options.push('<label><input id="combatRecklessAttack" type="checkbox"> Reckless Attack: előny a STR-alapú közelharci támadásra; a következő körömig ellenem is előnnyel támadnak</label>');
     if(klass==='Sorcerer'&&subclass.includes('wild magic')&&['attack','spell'].includes(getCombatRollType())&&(Number(document.getElementById('classFeature_tidesOfChaos')?.value)||0)>0)options.push('<label><input id="combatTidesOfChaos" type="checkbox"> Tides of Chaos: előny erre a d20 dobásra (hosszú pihenőig vagy a mesélő által kiváltott Wild Magic Surge-ig)</label>');
     if(klass==='Monk'&&getCombatRollType()==='attack'&&!activeCombatWildShape()&&!String(combatAttackSelect.value).startsWith('companion:')){
@@ -10671,7 +10721,7 @@ function performCombatRoll(){
     if(destructiveWrath){channelDivinity.value=String(Number(channelDivinity.value)-1);channelDivinity.dispatchEvent(new Event('input',{bubbles:true}));}
     if(draconicResistance){sorceryPoints.value=String(Number(sorceryPoints.value)-1);sorceryPoints.dispatchEvent(new Event('input',{bubbles:true}));}
     const diceTotal=rolls.reduce((sum,roll)=>sum+roll.value*roll.sign,0);
-    const rageBonus=!spellDamage&&document.getElementById('combatRageDamageEligible')?.checked?barbarianRageDamageBonus():0;
+    const rageBonus=spellDamage?0:barbarianRageDamageBonusForAttack(attack);
     const aasimarDamage=document.getElementById('combatAasimarRevelationDamage')?.checked?context.level:0;
     const featureDamage=bonusRolls.reduce((sum,group)=>sum+group.total,0)+aasimarDamage+(spellDamage?warlockCombatDamageBonus()+wizardCombatDamageBonus()+sorcererElementalAffinityBonus():rangerFoeSlayerBonus()+rangerStyleBonus('damage')+fighterStyleBonus('damage')+paladinStyleBonus('damage'));
     if(aasimarDamage){const state=combatRulesRead();if(state){state.used.aasimarRevelation=true;state.revision++;combatRulesWrite(state);}}
@@ -10681,7 +10731,7 @@ function performCombatRoll(){
     const naturalTwenty=combatRulesIsNatural20();
     const potentCantripSaved=spellDamage&&Boolean(document.getElementById('combatPotentCantripSaved')?.checked),saveSuccess=spellDamage&&combatAttackFlow.saveOutcome==='success';
     const saveRule=potentCantripSaved?'half':attack.saveDamageRule||combatAttackFlow.saveDamageRule||'full';
-    let total=naturalTwenty?baseDamage*2:baseDamage;
+    let total=naturalTwenty?baseDamage*2-rageBonus:baseDamage;
     if(saveSuccess){
         if(saveRule==='half')total=Math.floor(baseDamage/2);
         else if(saveRule==='none')total=0;
@@ -11225,6 +11275,9 @@ function characterSkillChoiceSources(){
     const {klass,level,subclass}=classFeatureContext(),sources=[];
     const classChoice=classSkillChoices2014[klass];
     if(classChoice)sources.push({label:klass,count:classChoice.count,skills:new Set(classChoice.skills)});
+    if(document.getElementById('characterRace')?.value==='Human'&&document.getElementById('humanVariant')?.value==='variant'){
+        sources.push({label:'Variant Human',count:1,skills:new Set(allCharacterSkills)});
+    }
     if(document.getElementById('characterRace')?.value==='Half-Elf')sources.push({label:'Half-Elf',count:2,skills:new Set(allCharacterSkills)});
     if(klass==='Bard'&&level>=3&&subclass.includes('lore'))sources.push({label:'College of Lore',count:3,skills:new Set(allCharacterSkills)});
     if(klass==='Cleric'&&level>=1&&subclass.includes('nature'))sources.push({label:'Acolyte of Nature',count:1,skills:new Set(['Animal Handling','Nature','Survival'])});
@@ -11248,6 +11301,8 @@ function clearManualSkill(skill,index){
     localStorage.setItem(`skill_${index}`,'false');localStorage.setItem(`skill_manual_${index}`,'false');
 }
 function applySkillSelectionRules(){
+    const humanVariantField=document.getElementById('humanVariantField');
+    if(humanVariantField)humanVariantField.hidden=document.getElementById('characterRace')?.value!=='Human';
     const rows=[...document.querySelectorAll('.skill-row')],fixed=characterFixedSkillProficiencies(),sources=characterSkillChoiceSources();
     if(!sources.length&&!fixed.size&&!document.getElementById('characterClass')?.value){
         rows.forEach(row=>{row.dataset.skillSelectable='false';row.classList.add('skill-unavailable');row.setAttribute('aria-disabled','true');row.tabIndex=-1;});
@@ -11369,7 +11424,7 @@ function setupAdvancedBaseData(){
         field.addEventListener('input',remember,true);
         field.addEventListener('change',remember,true);
     });
-    ['characterClass','characterSubclass','characterRace','characterLevel'].forEach(id=>{
+    ['characterClass','characterSubclass','characterRace','characterLevel','humanVariant'].forEach(id=>{
         const field=document.getElementById(id);
         ['input','change'].forEach(type=>field?.addEventListener(type,()=>{updateSkills();saveCharacter();}));
     });
@@ -14876,6 +14931,7 @@ Object.assign(uiTranslationsEn,{
 });
 Object.assign(uiTranslationsEn,{'Skillpróba dobása':'Roll a Skill Check','🎲 Skillpróba':'🎲 Skill Check','Skill kiválasztása':'Choose a Skill','Válassz skillt.':'Choose a skill.','aktuális bónusza':'current bonus','kritikus hiba':'critical failure','d20: 1 · Kritikus hiba · A bónusz nem adódik hozzá.':'d20: 1 · Critical Failure · The bonus is not added.'});
 Object.assign(uiTranslationsEn,{'✦ Használat':'✦ Use','◈ Megismerés – leírás és hatás':'◈ Learn – description and effect','✦ Azonnali használat':'✦ Use Now','Szerkesztési adatok':'Editing Details','Felhasználás módja':'Casting Method'});
+Object.assign(uiTranslationsEn,{'Emberi változat':'Human Variant','Standard Human – nincs faji skill-jártasság':'Standard Human — no racial skill proficiency','Variant Human – 1 választott skill-jártasság':'Variant Human — 1 skill proficiency of your choice','A Variant Human egy választott készségben kap jártasságot; a standard Human nem.':'A Variant Human gains proficiency in one skill of your choice; the standard Human does not.'});
 const uiOriginalText=new WeakMap(),uiRenderedText=new WeakMap(),uiOriginalAttrs=new WeakMap(),uiRenderedAttrs=new WeakMap();let activeUiLanguage='hu';
 function translateUiValue(value){const match=String(value).match(/^(\s*)([\s\S]*?)(\s*)$/),lead=match?.[1]||'',body=match?.[2]||'',tail=match?.[3]||'';if(uiTranslationsEn[body])return lead+uiTranslationsEn[body]+tail;let translated=body;Object.entries(uiTranslationPhrasesEn).sort((a,b)=>b[0].length-a[0].length).forEach(([hu,en])=>{translated=translated.split(hu).join(en);});return lead+translated+tail;}
 function translateUiTextNode(node,refresh=false){if(!node?.parentElement||node.parentElement.closest('script,style,svg,[contenteditable="true"],[data-i18n-ignore]'))return;const current=node.nodeValue||'',rendered=uiRenderedText.get(node);if(refresh||!uiOriginalText.has(node)||rendered!==current)uiOriginalText.set(node,current);const original=uiOriginalText.get(node)||'',next=activeUiLanguage==='en'?translateUiValue(original):original;uiRenderedText.set(node,next);if(current!==next)node.nodeValue=next;}

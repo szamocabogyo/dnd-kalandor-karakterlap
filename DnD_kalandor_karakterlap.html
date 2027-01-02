@@ -1279,6 +1279,10 @@ input:focus, textarea:focus, select:focus {
 .saving-throw-roller button{width:100%;min-height:42px;margin-top:10px;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--card));color:var(--text);font:inherit;font-weight:800;cursor:pointer}
 .saving-throw-roller button:hover,.saving-throw-roller button:focus-visible{background:var(--accent);color:var(--bg)}
 .saving-throw-roll-hint{display:block;margin-top:7px;color:var(--muted);font-size:.7em;line-height:1.3}
+.vulperan-roll-toggle{grid-column:1/-1}
+.vulperan-roll-toggle label{display:flex;align-items:flex-start;gap:8px;margin:0}
+.vulperan-roll-toggle input{flex:0 0 18px;width:18px;min-height:18px;margin:2px 0 0}
+.vulperan-desperation-status[hidden]{display:none!important}
 .saving-throw-roll-result{min-height:0;margin-top:10px;text-align:center}
 .saving-throw-roll-result:empty{display:none}
 .saving-throw-roll-result.is-error{padding:9px;border:1px solid #b84b4b;color:#ffb1a8;background:rgba(100,0,0,.18);font-size:.78em}
@@ -2812,8 +2816,8 @@ html[lang="en"] .context-instruction::before{content:'Next step: '}
             </div>
 
             <div class="card">
-                <label><span class="dnd-mark" aria-hidden="true">➶</span> Speed</label>
-                <input data-character-speed placeholder="pl. 30 ft. / 9 m">
+                <label for="characterSpeed"><span class="dnd-mark" aria-hidden="true">➶</span> Speed</label>
+                <input id="characterSpeed" data-character-speed placeholder="pl. 30 ft. / 9 m">
             </div>
 
             <div class="card">
@@ -2960,6 +2964,8 @@ html[lang="en"] .context-instruction::before{content:'Next step: '}
           <div class="saving-throw-roll-fields">
             <label>Skill<select data-skill-roll-name aria-label="Skill kiválasztása"></select></label>
             <label>Kézi d20 érték<input data-skill-roll-manual type="number" inputmode="numeric" min="1" max="20" step="1" placeholder="Üresen automatikus"></label>
+            <div id="vulperanEnvironmentCheckWrap" class="vulperan-roll-toggle" hidden><label><input type="checkbox" data-vulperan-environment-roll><span></span></label></div>
+            <div id="vulperanBrawnyCheckWrap" class="vulperan-roll-toggle" hidden><label><input type="checkbox" data-vulperan-brawny-roll><span>Nem harci Erő-próba előny (Brawny)</span></label></div>
           </div>
           <div class="skill-roll-bonus-preview"><span data-skill-roll-formula>Válassz skillt.</span><strong data-skill-roll-bonus>+0</strong></div>
           <p class="saving-throw-roll-hint context-instruction">Válaszd ki a skillt. Ha valódi kockával dobtál, írd be az eredményt; különben hagyd üresen, és a lap dob helyetted.</p>
@@ -3027,6 +3033,7 @@ html[lang="en"] .context-instruction::before{content:'Next step: '}
         <label id="vulperanSpellSaveWrap" hidden><input id="vulperanSpellSave" type="checkbox"> Varázslat elleni mentődobás (Half-fur: előny WIS mentőre)</label>
       </div>
       <p class="saving-throw-roll-hint context-instruction">Válaszd ki a mesélő által kért mentődobást. Ha valódi kockával dobtál, írd be az eredményt; különben hagyd üresen.</p>
+      <p id="vulperanDesperationStatus" class="saving-throw-roll-hint vulperan-desperation-status" hidden></p>
       <button data-save-roll-button type="button">🎲 Mentődobás</button>
       <div class="saving-throw-roll-result" data-save-roll-result aria-live="polite"></div>
     </div>
@@ -5151,6 +5158,25 @@ function setupSpellCatalogRow(row){
 const vulperanGraySkills=['Acrobatics','Arcana','Athletics','Intimidation','Investigation','Nature','Perception','Performance','Persuasion','Stealth','Survival'];
 const vulperanTools=['Alchemist’s supplies','Brewer’s supplies','Calligrapher’s supplies','Carpenter’s tools','Cartographer’s tools','Cobbler’s tools','Cook’s utensils','Glassblower’s tools','Jeweler’s tools','Leatherworker’s tools','Mason’s tools','Painter’s supplies','Potter’s tools','Smith’s tools','Tinker’s tools','Weaver’s tools','Woodcarver’s tools','Disguise kit','Forgery kit','Gaming set','Herbalism kit','Musical instrument','Navigator’s tools','Poisoner’s kit','Thieves’ tools','Land vehicles','Water vehicles'];
 const vulperanWeapons=['Club','Dagger','Greatclub','Handaxe','Javelin','Light hammer','Mace','Quarterstaff','Sickle','Spear','Crossbow, light','Dart','Shortbow','Sling','Battleaxe','Flail','Glaive','Greataxe','Greatsword','Halberd','Lance','Longsword','Maul','Morningstar','Pike','Rapier','Scimitar','Shortsword','Trident','War pick','Warhammer','Whip','Blowgun','Crossbow, hand','Crossbow, heavy','Longbow','Net'];
+function vulperanEnvironmentType(){
+    if(document.getElementById('characterRace')?.value!=='Vulperan')return '';
+    const subrace=document.getElementById('characterSubrace')?.value||'';
+    return subrace==='Sand-fur'?'heat':subrace==='White-fur'?'cold':'';
+}
+function vulperanDesperationAdvantageApplies(ability){
+    if(ability!=='CON'||document.getElementById('characterRace')?.value!=='Vulperan'||document.getElementById('characterSubrace')?.value!=='Gray-fur')return false;
+    const currentText=document.getElementById('currentHp')?.value.trim()||'',maximumText=document.getElementById('maxHp')?.value.trim()||'';
+    if(!currentText||!maximumText)return false;
+    const current=Number(currentText),maximum=Number(maximumText);
+    return Number.isFinite(current)&&Number.isFinite(maximum)&&maximum>0&&current<=maximum*.25;
+}
+function updateVulperanDesperationStatus(){
+    const status=document.getElementById('vulperanDesperationStatus');
+    if(!status)return;
+    const active=document.getElementById('characterRace')?.value==='Vulperan'&&document.getElementById('characterSubrace')?.value==='Gray-fur';
+    status.hidden=!active;
+    status.textContent=vulperanDesperationAdvantageApplies('CON')?'Desperation aktív: előny az Állóképesség-mentődobásokon (25% HP vagy kevesebb).':'Desperation: előny az Állóképesség-mentődobásokon, ha az aktuális HP a maximum 25%-a vagy kevesebb.';
+}
 function setupVulperanRaceChoices(){
     const subraceLabel=document.getElementById('characterSubrace')?.closest('label');if(!subraceLabel||document.getElementById('vulperanRaceChoices'))return;
     const panel=document.createElement('div');panel.id='vulperanRaceChoices';panel.className='vulperan-race-choices';panel.hidden=true;
@@ -5165,25 +5191,46 @@ function setupVulperanRaceChoices(){
     const wateredLabel=document.createElement('label');wateredLabel.dataset.vulperanChoice='vulperanWateredDown';const watered=document.createElement('input');watered.id='vulperanWateredDown';watered.type='checkbox';wateredLabel.append(watered,document.createTextNode(' Watered Down opcionális vonás'));panel.appendChild(wateredLabel);
     const note=document.createElement('p');note.id='vulperanChoiceNote';note.className='race-choice-note';panel.appendChild(note);subraceLabel.after(panel);
     const update=()=>{
-        const active=document.getElementById('characterRace')?.value==='Vulperan',subrace=document.getElementById('characterSubrace')?.value||'',mixed=document.getElementById('vulperanHalfFeature')?.value||'';
-        panel.hidden=!active;
+        const active=document.getElementById('characterRace')?.value==='Vulperan',subrace=document.getElementById('characterSubrace')?.value||'';
+        const halfFeature=document.getElementById('vulperanHalfFeature');
+        if(subrace!=='Half-fur')halfFeature.value='';
+        const mixed=halfFeature.value;
         panel.querySelector('[data-vulperan-choice="vulperanHalfFeature"]').hidden=subrace!=='Half-fur';
-        panel.querySelector('[data-vulperan-choice="vulperanToolChoice"]').hidden=!(subrace==='Silver-fur'||(subrace==='Half-fur'&&mixed==='crafty'));
-        panel.querySelector('[data-vulperan-choice="vulperanWeaponChoice"]').hidden=!(subrace==='Red-fur'||(subrace==='Half-fur'&&mixed==='natural-soldier'));
-        panel.querySelector('[data-vulperan-choice="vulperanFeatChoice"]').hidden=!(subrace==='Gray-fur'||(subrace==='Half-fur'&&mixed==='feat'));
+        const showTool=subrace==='Silver-fur'||(subrace==='Half-fur'&&mixed==='crafty');
+        panel.querySelector('[data-vulperan-choice="vulperanToolChoice"]').hidden=!showTool;
+        if(!showTool)document.getElementById('vulperanToolChoice').value='';
+        const showWeapon=subrace==='Red-fur'||(subrace==='Half-fur'&&mixed==='natural-soldier');
+        panel.querySelector('[data-vulperan-choice="vulperanWeaponChoice"]').hidden=!showWeapon;
+        if(!showWeapon)document.getElementById('vulperanWeaponChoice').value='';
+        const showFeat=subrace==='Gray-fur'||(subrace==='Half-fur'&&mixed==='feat');
+        panel.querySelector('[data-vulperan-choice="vulperanFeatChoice"]').hidden=!showFeat;
+        if(!showFeat)document.getElementById('vulperanFeatChoice').value='';
         const wateredDown=document.getElementById('vulperanWateredDown'),wildMagic=document.getElementById('characterClass')?.value==='Sorcerer'&&/wild magic/i.test(document.getElementById('characterSubclass')?.value||'');
         panel.querySelector('[data-vulperan-choice="vulperanWateredDown"]').hidden=subrace!=='Half-fur';
-        wateredDown.disabled=wildMagic;if(wildMagic)wateredDown.checked=false;
+        wateredDown.disabled=wildMagic;if(subrace!=='Half-fur'||wildMagic)wateredDown.checked=false;
+        const environmentType=vulperanEnvironmentType(),environmentWrap=document.getElementById('vulperanEnvironmentCheckWrap'),environmentToggle=environmentWrap?.querySelector('[data-vulperan-environment-roll]');
+        if(environmentWrap)environmentWrap.hidden=!active||!environmentType;
+        if(environmentToggle&&(!active||!environmentType||environmentWrap.dataset.vulperanEnvironmentType!==environmentType))environmentToggle.checked=false;
+        if(environmentWrap)environmentWrap.dataset.vulperanEnvironmentType=active?environmentType:'';
+        const environmentLabel=environmentWrap?.querySelector('span');
+        if(environmentLabel)environmentLabel.textContent=environmentType==='heat'?'Előny hőhatásokkal kapcsolatos környezeti skillpróbán':'Előny hideghatásokkal kapcsolatos környezeti skillpróbán';
+        const brawnyWrap=document.getElementById('vulperanBrawnyCheckWrap'),brawnyToggle=brawnyWrap?.querySelector('[data-vulperan-brawny-roll]');
+        if(brawnyWrap)brawnyWrap.hidden=!(active&&subrace==='Maned Giants');
+        if(brawnyToggle&&(!active||subrace!=='Maned Giants'))brawnyToggle.checked=false;
         document.querySelectorAll('#vulperanSpellSaveWrap').forEach(wrap=>{wrap.hidden=!(active&&subrace==='Half-fur');});
         if(!active||subrace!=='Half-fur')document.querySelectorAll('#vulperanSpellSave').forEach(spellSave=>{spellSave.checked=false;});
         note.textContent=subrace==='Gray-fur'||subrace==='Maned Giants'||(subrace==='Half-fur'&&mixed==='versatile')?'A készségválasztásokat a készséglistában jelöld ki.':
             subrace==='Silver-fur'||subrace==='Red-fur'||(subrace==='Half-fur'&&['crafty','natural-soldier'].includes(mixed))?'A kiválasztott jártasság a faji jellemzők között is megjelenik.':
             wildMagic&&subrace==='Half-fur'?'Watered Down nem választható Wild Magic Sorcerer esetén.':
             wateredDown.checked?'A vonást rögzíti, de a nem pontosított +2 spellcasting bónuszt nem alkalmazza automatikusan.':'';
+        panel.hidden=!(active&&(panel.querySelector('[data-vulperan-choice]:not([hidden])')||note.textContent.trim()));
+        updateVulperanDesperationStatus();updateSkillRollerPreview(true);
     };
     panel.updateVulperanChoices=update;
     panel.addEventListener('change',event=>{if(event.target.matches('select,input')){update();updateSkills();refreshConsolidatedCharacterText();saveCharacter();}});
+    document.querySelectorAll('[data-vulperan-environment-roll],[data-vulperan-brawny-roll]').forEach(toggle=>toggle.addEventListener('change',()=>updateSkillRollerPreview(true)));
     ['characterRace','characterSubrace','characterClass','characterSubclass'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{update();refreshConsolidatedCharacterText();}));
+    ['currentHp','maxHp'].forEach(id=>['input','change'].forEach(type=>document.getElementById(id)?.addEventListener(type,updateVulperanDesperationStatus)));
     update();
 }
 function spellCatalogPopulateSubrace(value){
@@ -11159,7 +11206,7 @@ function recoverHitDiceAfterLongRest(){
 }
 
 function advancedBaseAutoState(){
-    const empty={version:1,manual:{characterSize:false,passivePerception:false,initiativeBonus:false,hitDieType:false,hitDiceTotal:false}};
+    const empty={version:1,manual:{characterSize:false,characterSpeed:false,passivePerception:false,initiativeBonus:false,hitDieType:false,hitDiceTotal:false}};
     try{
         const saved=JSON.parse(document.getElementById('advancedBaseAutoState')?.value||'null');
         if(saved?.version===1){
@@ -11177,7 +11224,7 @@ function writeAdvancedBaseAutoState(state){
 function restoreAdvancedBaseAutoState(data={}){
     let saved;
     try{saved=JSON.parse(data.advancedBaseAutoState||'null');}catch{}
-    const state={version:1,manual:{characterSize:false,passivePerception:false,initiativeBonus:false,hitDieType:false,hitDiceTotal:false}};
+    const state={version:1,manual:{characterSize:false,characterSpeed:false,passivePerception:false,initiativeBonus:false,hitDieType:false,hitDiceTotal:false}};
     if(saved?.version===1){
         Object.keys(state.manual).forEach(id=>{state.manual[id]=saved.manual?.[id]===true;});
     }else{
@@ -11427,6 +11474,7 @@ function updateAdvancedBaseDefaults(){
     const sizes={Aasimar:'Közepes',Dragonborn:'Közepes',Dwarf:'Közepes',Elf:'Közepes',Faun:'Közepes',Genasi:'Közepes',Gnome:'Kicsi','Half-Elf':'Közepes','Half-Orc':'Közepes',Halfling:'Kicsi',Human:'Közepes',Tabaxi:'Közepes',Tiefling:'Közepes'};
     const vulperanSize={ 'Sand-fur':'Kicsi','White-fur':'Kicsi','Gray-fur':'Közepes','Silver-fur':'Közepes','Red-fur':'Közepes','Half-fur':'Közepes','Maned Giants':'Nagy'};
     writeAdvancedBaseDefault('characterSize',race==='Vulperan'?vulperanSize[document.getElementById('characterSubrace')?.value]||'':sizes[race]||'');
+    writeAdvancedBaseDefault('characterSpeed',race==='Vulperan'?'30 ft.':'');
     const initiativeRules=supplementalInitiativeRules();
     writeAdvancedBaseDefault('initiativeBonus',abilityCheckTrainingBonus('DEX')+initiativeRules.bonus);
     const initiative=document.getElementById('initiativeBonus');
@@ -11456,7 +11504,7 @@ function unarmoredClassAC(dex,shield){
 
 function setupAdvancedBaseData(){
     writeAdvancedBaseAutoState(advancedBaseAutoState());
-    ['characterSize','passivePerception','initiativeBonus','hitDieType','hitDiceTotal'].forEach(id=>{
+    ['characterSize','characterSpeed','passivePerception','initiativeBonus','hitDieType','hitDiceTotal'].forEach(id=>{
         const field=document.getElementById(id);
         if(!field)return;
         field.readOnly=false;
@@ -11466,7 +11514,7 @@ function setupAdvancedBaseData(){
         reset.dataset.advancedReset=id;
         reset.textContent='↺ Automatikus';
         reset.hidden=true;
-        const name=field.closest('label')?.childNodes[0]?.textContent.trim()||id;
+        const name=field.closest('label')?.childNodes[0]?.textContent.trim()||(id==='characterSpeed'?'Sebesség':id);
         reset.setAttribute('aria-label',name+': automatikus érték visszaállítása');
         reset.addEventListener('click',event=>{
             event.preventDefault();event.stopPropagation();
@@ -11631,12 +11679,19 @@ function updateDerivedFields(){
     const initiativeField = document.getElementById('characterInitiativeModifier');
     if(initiativeField) initiativeField.value = formatModifier(getInitiativeModifier());
 }
+function savingThrowAdvantageSources(ability){
+    const sources=[];
+    if(ability==='WIS'&&document.getElementById('characterRace')?.value==='Vulperan'&&document.getElementById('characterSubrace')?.value==='Half-fur'&&document.getElementById('vulperanSpellSave')?.checked)sources.push('Ready for Danger (varázslat elleni WIS mentő)');
+    if(vulperanDesperationAdvantageApplies(ability))sources.push('Desperation (Gray-fur, 25% HP vagy kevesebb)');
+    return sources;
+}
 function performSavingThrowRoll(event){
     const panel=event?.target?.closest('.saving-throw-roller')||[...document.querySelectorAll('.saving-throw-roller')].find(candidate=>candidate.querySelector('[data-save-roll-ability]'));
     const ability=panel?.querySelector('[data-save-roll-ability]')?.value||'STR';
     const manualField=panel?.querySelector('[data-save-roll-manual]');
     const result=panel?.querySelector('[data-save-roll-result]');
     if(!panel||!manualField||!result)return;
+    updateVulperanDesperationStatus();
     updateDerivedFields();
     const manualText=manualField.value.trim();
     const manualRoll=manualText===''?null:Number(manualText);
@@ -11646,29 +11701,35 @@ function performSavingThrowRoll(event){
         manualField.focus();
         return;
     }
-    const spellAdvantage=ability==='WIS'&&document.getElementById('characterRace')?.value==='Vulperan'&&document.getElementById('characterSubrace')?.value==='Half-fur'&&Boolean(panel.querySelector('#vulperanSpellSave')?.checked);
-    const dice=manualRoll===null?Array.from({length:spellAdvantage?2:1},()=>rollDie(20)):[manualRoll],rolled=Math.max(...dice);
+    const advantageSources=savingThrowAdvantageSources(ability),dice=manualRoll===null?Array.from({length:advantageSources.length?2:1},()=>rollDie(20)):[manualRoll],rolled=Math.max(...dice);
     const bonus=Number.parseInt(document.getElementById(`saveValue${ability}`)?.value,10)||0;
     const total=rolled+bonus;
     const abilityNames={STR:'Erő',DEX:'Ügyesség',CON:'Állóképesség',INT:'Intelligencia',WIS:'Bölcsesség',CHA:'Karizma'};
     result.className='saving-throw-roll-result';
     result.replaceChildren();
     const card=document.createElement('div');card.className='saving-throw-result-card';
-    const name=document.createElement('span');name.className='saving-throw-result-name';name.textContent=`${abilityNames[ability]} mentődobás · ${manualRoll===null?'automatikus dobás':'kézi dobás'}${spellAdvantage?' · előny varázslat ellen':''}`;
+    const name=document.createElement('span');name.className='saving-throw-result-name';name.textContent=`${abilityNames[ability]} mentődobás · ${manualRoll===null?'automatikus dobás':'kézi dobás'}${advantageSources.length?` · előny: ${advantageSources.join(', ')}`:''}`;
     const totalElement=document.createElement('strong');totalElement.className='saving-throw-result-total';totalElement.textContent=String(total);
-    const math=document.createElement('span');math.className='saving-throw-result-math';math.textContent=`d20: ${dice.join(' és ')}${spellAdvantage?' (előny: a magasabb érték számít)':''} + bónusz: ${formatModifier(bonus)} = ${total}`;
+    const math=document.createElement('span');math.className='saving-throw-result-math';math.textContent=`d20: ${dice.join(' és ')}${advantageSources.length?` (előny: ${advantageSources.join(', ')}; a magasabb érték számít)`:''} + bónusz: ${formatModifier(bonus)} = ${total}`;
     card.append(name,totalElement,math);result.append(card);
 }
 function selectedSkillRollRow(){
     const selected=document.querySelector('[data-skill-roll-name]')?.value||'';
     return [...document.querySelectorAll('.skill-row')].find(row=>characterSkillBaseName(row)===selected)||null;
 }
+function skillRollAdvantageSources(row){
+    const sources=[],environmentType=vulperanEnvironmentType();
+    if(environmentType&&document.querySelector('[data-vulperan-environment-roll]')?.checked)sources.push(environmentType==='heat'?'Vulperan hőtűrés':'Vulperan hidegtűrés');
+    if(document.getElementById('characterRace')?.value==='Vulperan'&&document.getElementById('characterSubrace')?.value==='Maned Giants'&&row?.dataset.ability==='STR'&&document.querySelector('[data-vulperan-brawny-roll]')?.checked)sources.push('Brawny (nem harci Erő-próba)');
+    return sources;
+}
 function updateSkillRollerPreview(clearResult=false){
     const row=selectedSkillRollRow(),bonusElement=document.querySelector('[data-skill-roll-bonus]'),formula=document.querySelector('[data-skill-roll-formula]');
     if(!row){if(bonusElement)bonusElement.textContent='+0';if(formula)formula.textContent='Válassz skillt.';return;}
     const value=row.querySelector('.skill-value'),bonus=Number.parseInt(value?.textContent,10)||0;
     if(bonusElement)bonusElement.textContent=formatModifier(bonus);
-    if(formula)formula.textContent=value?.title||`${characterSkillBaseName(row)} aktuális bónusza`;
+    const advantageSources=skillRollAdvantageSources(row);
+    if(formula)formula.textContent=(value?.title||`${characterSkillBaseName(row)} aktuális bónusza`)+(advantageSources.length?` · Előny: ${advantageSources.join(', ')}`:'');
     if(clearResult){const result=document.querySelector('[data-skill-roll-result]');if(result){result.className='saving-throw-roll-result';result.replaceChildren();}}
 }
 function setupSkillRoller(){
@@ -11686,7 +11747,7 @@ function performSkillRoll(){
     if(manualRoll!==null&&(!Number.isInteger(manualRoll)||manualRoll<1||manualRoll>20)){
         result.className='saving-throw-roll-result is-error';result.textContent='A kézi d20 érték 1 és 20 közötti egész szám lehet.';manualField.focus();return;
     }
-    const rolled=manualRoll??rollDie(20),context=classFeatureContext(),naturalOne=rolled===1;
+    const advantageSources=skillRollAdvantageSources(row),dice=manualRoll===null?Array.from({length:advantageSources.length?2:1},()=>rollDie(20)):[manualRoll],rolled=Math.max(...dice),context=classFeatureContext(),naturalOne=rolled===1;
     const proficient=row.classList.contains('proficient')||row.classList.contains('expertise-proficient');
     const reliableTalent=!naturalOne&&context.klass==='Rogue'&&context.level>=11&&proficient&&rolled<10;
     const skillName=characterSkillBaseName(row),ability=row.dataset.ability||'',supplemental=supplementalSkillRules(skillName,ability,context);
@@ -11695,10 +11756,11 @@ function performSkillRoll(){
     const bonus=Number.parseInt(row.querySelector('.skill-value')?.textContent,10)||0,total=naturalOne?1:effectiveRoll+bonus;
     result.className='saving-throw-roll-result';result.replaceChildren();
     const card=document.createElement('div');card.className='saving-throw-result-card'+(naturalOne?' is-critical-failure':'');
-    const name=document.createElement('span');name.className='saving-throw-result-name';name.textContent=`${skillName} (${ability}) · ${naturalOne?'kritikus hiba':manualRoll===null?'automatikus dobás':'kézi dobás'}`;
+    const name=document.createElement('span');name.className='saving-throw-result-name';name.textContent=`${skillName} (${ability}) · ${naturalOne?'kritikus hiba':manualRoll===null?'automatikus dobás':'kézi dobás'}${advantageSources.length?` · előny: ${advantageSources.join(', ')}`:''}`;
     const totalElement=document.createElement('strong');totalElement.className='saving-throw-result-total';totalElement.textContent=String(total);
     const minimumText=effectiveRoll!==rolled?` → ${effectiveRoll} (${reliableTalent?'Reliable Talent':supplemental.sources.find(source=>source.includes('minimuma'))?.split(':')[0]||'kasztjellemző'})`:'';
-    const math=document.createElement('span');math.className='saving-throw-result-math';math.textContent=naturalOne?'d20: 1 · Kritikus hiba · A bónusz nem adódik hozzá.':`d20: ${rolled}${minimumText} + bónusz: ${formatModifier(bonus)} = ${total}`;
+    const advantageDetail=advantageSources.length?` (előny: ${advantageSources.join(', ')}; a magasabb érték számít)`:'';
+    const math=document.createElement('span');math.className='saving-throw-result-math';math.textContent=naturalOne?'d20: 1 · Kritikus hiba · A bónusz nem adódik hozzá.':`d20: ${dice.join(' és ')}${advantageDetail}${minimumText} + bónusz: ${formatModifier(bonus)} = ${total}`;
     card.append(name,totalElement,math);result.append(card);
 }
 function updateSkills() {
@@ -12142,6 +12204,7 @@ const racePortraitDetails = {
 
 function racePortraitDataUrl(){
     const race=document.getElementById('characterRace')?.value||'Kalandor';
+    if(race==='Vulperan')return new URL('assets/vulperan-default-portrait.png',document.baseURI).href;
     const embeddedKey=racePortraitImageMap[race];
     if(embeddedKey&&embeddedRacePortraits[embeddedKey]) return embeddedRacePortraits[embeddedKey];
     const detail=racePortraitDetails[race]||{accent:'#aa956d',back:'#292825',mark:'human'};
@@ -12173,7 +12236,8 @@ function updateCharacterPortrait(dataUrl){
     const editorImage = document.getElementById('portraitEditorImage');
     const displayPortrait=characterPortraitData||racePortraitDataUrl();
     const race=document.getElementById('characterRace')?.value||'kalandor';
-    if(image){image.hidden = false; image.src = displayPortrait; image.alt = characterPortraitData ? 'Feltöltött karakterportré' : `${race} alapértelmezett árnyékportré`;}
+    const defaultPortraitAlt=race==='Vulperan'?'Vulperan alapértelmezett portré':`${race} alapértelmezett árnyékportré`;
+    if(image){image.hidden = false; image.src = displayPortrait; image.alt = characterPortraitData ? 'Feltöltött karakterportré' : defaultPortraitAlt;}
     if(editorImage){editorImage.hidden = false; editorImage.src = displayPortrait; editorImage.alt = image?.alt||'Karakterportré';}
     if(placeholder) placeholder.hidden = true;
     if(removeButton) removeButton.hidden = !characterPortraitData;
@@ -12757,13 +12821,13 @@ var backgroundGeneratedFeature='';
 function vulperanRaceFeatures(){
     const subrace=document.getElementById('characterSubrace')?.value||'',mixed=document.getElementById('vulperanHalfFeature')?.value||'';
     const details={
-        'Sand-fur':'Bölcsesség +2; jártasság Survival készségben; hőhatásokkal kapcsolatos környezeti próbákon előny (a lap nem osztályozza automatikusan ezeket a helyzeteket) és tűzellenállás. Kicsi. Magasság: 2’5” + 1d12 hüvelyk; tömeg: 20 font + magasságmódosító × 1d20 font.',
-        'White-fur':'Karizma +2; jártasság Persuasion készségben; hideghatásokkal kapcsolatos környezeti próbákon előny (a lap nem osztályozza automatikusan ezeket a helyzeteket) és hidegellenállás. Kicsi. Magasság: 3’ + 2d12 hüvelyk; tömeg: 30 font + magasságmódosító × 4d20 font.',
-        'Gray-fur':'Az alfaj nem ad további tulajdonságnövelést; egy szabadon választott feat és két választott jártasság a készséglistából. Desperation: 25% vagy kevesebb HP-nál előny CON mentőkre és támadásonként egy további sebzéskocka. A támadás/kocka hatóköre nincs pontosítva, ezért ez a vonás nem automatizált. Közepes. Magasság: 4’5” + 2d12 hüvelyk; tömeg: 80 font + magasságmódosító × 6d20 font.',
+        'Sand-fur':'Bölcsesség +2; jártasság Survival készségben; előny a hőhatásokkal kapcsolatos környezeti próbákon és tűzellenállás. Skillalapú környezeti próbánál jelöld be a hőhatás opciót a Skillpróba panelen. Kicsi. Magasság: 2’5” + 1d12 hüvelyk; tömeg: 20 font + magasságmódosító × 1d20 font.',
+        'White-fur':'Karizma +2; jártasság Persuasion készségben; előny a hideghatásokkal kapcsolatos környezeti próbákon és hidegellenállás. Skillalapú környezeti próbánál jelöld be a hideg opciót a Skillpróba panelen. Kicsi. Magasság: 3’ + 2d12 hüvelyk; tömeg: 30 font + magasságmódosító × 4d20 font.',
+        'Gray-fur':'Az alfaj nem ad további tulajdonságnövelést; egy szabadon választott feat és két választott jártasság a készséglistából. Desperation: 25% vagy kevesebb HP-nál a lap előnyt ad az Állóképesség-mentődobásra. A támadásonkénti további sebzéskocka pontos hatóköre nincs meghatározva, ezért nem automatizált. Közepes. Magasság: 4’5” + 2d12 hüvelyk; tömeg: 80 font + magasságmódosító × 6d20 font.',
         'Silver-fur':'Ügyesség +2; egy választott eszközjártasság. Resilient: naponta egyszer 0 vagy kevesebb HP-nál DC 15 CON mentővel 1 HP-ra tér vissza és legfeljebb 5 percig eszméleténél marad; ismételt 0 HP-nál eszméletvesztés és egy kimerültségszint. A halálmentőkkel való kölcsönhatás nincs pontosítva, ezért nem automatizált. Közepes. Magasság: 6’5” + 1d12 hüvelyk; tömeg: 170 font + magasságmódosító × 6d20 font.',
         'Red-fur':'Erő +2; egy választott fegyverjártasság. Tower: csak túlméretes fegyver használatakor és birkózásnál számít Nagynak; a karakter egyébként Közepes. Karom: 1d8 + Erő módosító. Magasság: 6’5” + 2d12 hüvelyk; tömeg: 170 font + magasságmódosító × 8d20 font.',
         'Half-fur':'Állóképesség +2; Mixed Bag: válassz két készségjártasságot, egy eszközjártasságot, egy fegyverjártasságot vagy egy szabad featet. Ready for Danger: előny varázslatok elleni Bölcsesség-mentőkre. Desperation/Resilient alternatívaként is fel vannak sorolva, de a választásuk hatóköre nincs meghatározva, ezért nem automatizált. Közepes. Magasság: 3’ + 5d12 hüvelyk; tömeg nincs megadva.',
-        'Maned Giants':'Állóképesség +2; válassz Medicine, Survival vagy Nature jártasságot. Brawny: előny a nem harci Erő-próbákra (a lap nem különíti el automatikusan a harci és nem harci próbákat). Karom: 2d4 + Erő módosító. Nagy. Magasság: 8’ + 1d12 hüvelyk; tömeg nincs megadva.'
+        'Maned Giants':'Állóképesség +2; válassz Medicine, Survival vagy Nature jártasságot. Brawny: előny a nem harci Erő-próbákra; skillalapú Erő-próbánál (például Athletics) a Skillpróba panel Brawny jelölőjével aktiválható. Más Erő-próbáknál a lap nem tudja kiválasztani a skillt vagy megkülönböztetni a harci helyzetet. Karom: 2d4 + Erő módosító. Nagy. Magasság: 8’ + 1d12 hüvelyk; tömeg nincs megadva.'
     };
     const selectedTool=document.getElementById('vulperanToolChoice')?.value,selectedWeapon=document.getElementById('vulperanWeaponChoice')?.value,feat=document.getElementById('vulperanFeatChoice')?.value.trim();
     const choiceDescription={
@@ -12772,8 +12836,8 @@ function vulperanRaceFeatures(){
         'natural-soldier':'Mixed Bag választás: Natural Soldier (egy fegyverjártasság).',
         feat:'Mixed Bag választás: szabad feat.'
     }[mixed];
-    const selected=[subrace==='Silver-fur'||(subrace==='Half-fur'&&mixed==='crafty')?selectedTool:'',subrace==='Red-fur'||(subrace==='Half-fur'&&mixed==='natural-soldier')?selectedWeapon:'',feat?`Választott feat: ${feat}`:'',choiceDescription,document.getElementById('vulperanWateredDown')?.checked?'Watered Down kiválasztva; a nem pontosított +2 spellcasting bónusz és a Wild Magic Surge nincs automatizálva.':''].filter(Boolean);
-    return ['Alap: Karizma +1; járássebesség 30 ft.; sötétlátás 60 ft.; karmok helyettesítik a pusztakezes csapást (1d4 + Erő módosító); Foxish nyelven beszél, olvas és ír. Felnőttkor alfajtól függően körülbelül 13–18 évesen; ritkán él 120 évnél tovább. Jellemző beállítottság: törvényes jó (leíró jellegű). A tulajdonságnöveléseket a statmezőkben kézzel alkalmazd.',details[subrace]||'Válassz alfajt a faji jellemzők megtekintéséhez.',...selected].join(' ');
+    const selected=[subrace==='Silver-fur'||(subrace==='Half-fur'&&mixed==='crafty')?selectedTool:'',subrace==='Red-fur'||(subrace==='Half-fur'&&mixed==='natural-soldier')?selectedWeapon:'',(subrace==='Gray-fur'||(subrace==='Half-fur'&&mixed==='feat'))&&feat?`Választott feat: ${feat}`:'',subrace==='Half-fur'?choiceDescription:'',subrace==='Half-fur'&&document.getElementById('vulperanWateredDown')?.checked?'Watered Down kiválasztva; a nem pontosított +2 spellcasting bónusz és a Wild Magic Surge nincs automatizálva.':''].filter(Boolean);
+    return ['Alap: Karizma +1; járássebesség 30 ft.; sötétlátás 60 ft.; a természetes karmok a pusztakezes csapást helyettesítik (alapesetben 1d4 + Erő módosító; Red-fur 1d8, Maned Giants 2d4). Foxish nyelven beszél, olvas és ír. Felnőttkor alfajtól függően körülbelül 13–18 évesen; ritkán él 120 évnél tovább. Jellemző beállítottság: törvényes jó (leíró jellegű). A faji és alfaji tulajdonságnöveléseket a statmezőkben kézzel alkalmazd.',details[subrace]||'Válassz alfajt a faji jellemzők megtekintéséhez.',...selected].join(' ');
 }
 const raceReference2014={
   Aasimar:{languages:'Közös, Égi',features:'Sötétlátás, égi ellenállás, gyógyító kéz, fényhozó; az alfaj égi átalakulást ad'},
@@ -15017,7 +15081,7 @@ Object.assign(uiTranslationsEn,{
 Object.assign(uiTranslationsEn,{'Skillpróba dobása':'Roll a Skill Check','🎲 Skillpróba':'🎲 Skill Check','Skill kiválasztása':'Choose a Skill','Válassz skillt.':'Choose a skill.','aktuális bónusza':'current bonus','kritikus hiba':'critical failure','d20: 1 · Kritikus hiba · A bónusz nem adódik hozzá.':'d20: 1 · Critical Failure · The bonus is not added.'});
 Object.assign(uiTranslationsEn,{'✦ Használat':'✦ Use','◈ Megismerés – leírás és hatás':'◈ Learn – description and effect','✦ Azonnali használat':'✦ Use Now','Szerkesztési adatok':'Editing Details','Felhasználás módja':'Casting Method'});
 Object.assign(uiTranslationsEn,{'Emberi változat':'Human Variant','Standard Human – nincs faji skill-jártasság':'Standard Human — no racial skill proficiency','Variant Human – 1 választott skill-jártasság':'Variant Human — 1 skill proficiency of your choice','A Variant Human egy választott készségben kap jártasságot; a standard Human nem.':'A Variant Human gains proficiency in one skill of your choice; the standard Human does not.'});
-Object.assign(uiTranslationsEn,{'Half-fur: Mixed Bag választása':'Half-fur: choose a Mixed Bag option','Választott eszközjártasság':'Choose a tool proficiency','Választott fegyverjártasság':'Choose a weapon proficiency','Választott feat neve':'Chosen feat name','Watered Down opcionális vonás':'Optional Watered Down trait','A készségválasztásokat a készséglistában jelöld ki.':'Choose proficiencies in the skill list.','A kiválasztott jártasság a faji jellemzők között is megjelenik.':'The selected proficiency also appears in the racial traits.','Watered Down nem választható Wild Magic Sorcerer esetén.':'Watered Down is unavailable to a Wild Magic Sorcerer.','A vonást rögzíti, de a nem pontosított +2 spellcasting bónuszt nem alkalmazza automatikusan.':'Records the trait but does not automatically apply the unspecified +2 spellcasting bonus.','Varázslat elleni mentődobás (Half-fur: előny WIS mentőre)':'Saving throw against a spell (Half-fur: advantage on WIS saves)','Vulperan Claws':'Vulperan claws','Vulperan':'Vulperan'});
+Object.assign(uiTranslationsEn,{'Half-fur: Mixed Bag választása':'Half-fur: choose a Mixed Bag option','Választott eszközjártasság':'Choose a tool proficiency','Választott fegyverjártasság':'Choose a weapon proficiency','Választott feat neve':'Chosen feat name','Watered Down opcionális vonás':'Optional Watered Down trait','A készségválasztásokat a készséglistában jelöld ki.':'Choose proficiencies in the skill list.','A kiválasztott jártasság a faji jellemzők között is megjelenik.':'The selected proficiency also appears in the racial traits.','Watered Down nem választható Wild Magic Sorcerer esetén.':'Watered Down is unavailable to a Wild Magic Sorcerer.','A vonást rögzíti, de a nem pontosított +2 spellcasting bónuszt nem alkalmazza automatikusan.':'Records the trait but does not automatically apply the unspecified +2 spellcasting bonus.','Varázslat elleni mentődobás (Half-fur: előny WIS mentőre)':'Saving throw against a spell (Half-fur: advantage on WIS saves)','Előny hőhatásokkal kapcsolatos környezeti skillpróbán':'Advantage on heat-related environmental skill checks','Előny hideghatásokkal kapcsolatos környezeti skillpróbán':'Advantage on cold-related environmental skill checks','Nem harci Erő-próba előny (Brawny)':'Noncombat Strength check advantage (Brawny)','Desperation aktív: előny az Állóképesség-mentődobásokon (25% HP vagy kevesebb).':'Desperation active: advantage on Constitution saving throws (at or below 25% HP).','Desperation: előny az Állóképesség-mentődobásokon, ha az aktuális HP a maximum 25%-a vagy kevesebb.':'Desperation: advantage on Constitution saving throws at 25% HP or lower.','Vulperan hőtűrés':'Vulperan heat adaptation','Vulperan hidegtűrés':'Vulperan cold adaptation','Brawny (nem harci Erő-próba)':'Brawny (noncombat Strength check)','Ready for Danger (varázslat elleni WIS mentő)':'Ready for Danger (WIS save against a spell)','Desperation (Gray-fur, 25% HP vagy kevesebb)':'Desperation (Gray-fur, at or below 25% HP)','Előny:':'Advantage:','Vulperan Claws':'Vulperan claws','Vulperan':'Vulperan'});
 const uiOriginalText=new WeakMap(),uiRenderedText=new WeakMap(),uiOriginalAttrs=new WeakMap(),uiRenderedAttrs=new WeakMap();let activeUiLanguage='hu';
 function translateUiValue(value){const match=String(value).match(/^(\s*)([\s\S]*?)(\s*)$/),lead=match?.[1]||'',body=match?.[2]||'',tail=match?.[3]||'';if(uiTranslationsEn[body])return lead+uiTranslationsEn[body]+tail;let translated=body;Object.entries(uiTranslationPhrasesEn).sort((a,b)=>b[0].length-a[0].length).forEach(([hu,en])=>{translated=translated.split(hu).join(en);});return lead+translated+tail;}
 function translateUiTextNode(node,refresh=false){if(!node?.parentElement||node.parentElement.closest('script,style,svg,[contenteditable="true"],[data-i18n-ignore]'))return;const current=node.nodeValue||'',rendered=uiRenderedText.get(node);if(refresh||!uiOriginalText.has(node)||rendered!==current)uiOriginalText.set(node,current);const original=uiOriginalText.get(node)||'',next=activeUiLanguage==='en'?translateUiValue(original):original;uiRenderedText.set(node,next);if(current!==next)node.nodeValue=next;}

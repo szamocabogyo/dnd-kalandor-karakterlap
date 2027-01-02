@@ -1,13 +1,15 @@
 # D&D 5e kalandor karakterlap
 
-Egyetlen HTML-fájlból futó, magyar nyelvű D&D 5e karakterlap. A karakteradatokat a böngésző helyi tárhelyén kezeli, ezért a lap internetkapcsolat nélkül is használható.
+Offline használható, magyar nyelvű D&D 5e karakterlap. A fő alkalmazás egyetlen HTML-fájl; a Vulperan alapértelmezett portréját az `assets` mappában található kép biztosítja.
 
 ## Használat
 
-1. Töltsd le a `DnD_kalandor_karakterlap.html` fájlt.
+1. Töltsd le a `DnD_kalandor_karakterlap.html` fájlt és az `assets/vulperan-default-portrait.png` képet; tartsd meg a mappaszerkezetet.
 2. Nyisd meg egy korszerű böngészőben.
 3. A **Beállítások → Export** paranccsal rendszeresen mentsd le a karaktert JSON-fájlba.
 4. Másik böngészőben vagy eszközön a **Beállítások → Import** paranccsal töltsd vissza a mentést.
+
+Az export a feltöltött egyéni portrét a karakteradatokkal együtt menti. Alapértelmezett fajportrékat a lap a kiválasztott faj alapján jeleníti meg; a Vulperan-kép az alkalmazás `assets` mappájából töltődik be.
 
 ## Fő funkciók
 
@@ -27,7 +29,7 @@ A karakteradatok alapértelmezés szerint a böngésző `localStorage` tárhely�
 
 ## Fejlesztés
 
-A projekt nem igényel fordítást vagy csomagtelepítést. A fő alkalmazásfájl közvetlenül megnyitható:
+A projekt nem igényel fordítást vagy csomagtelepítést. A fő alkalmazásfájl közvetlenül megnyitható, ha az `assets` mappa mellette marad:
 
 `DnD_kalandor_karakterlap.html`
 
